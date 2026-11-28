@@ -1,0 +1,45 @@
+##TBS##{"v":1,"probe":"agw_worker_effect","status":"empty","data":{"tag":"issue-185-acc2-289ef41352ff-w03","commits":1,"files_changed":1,"checkout":"/home/runner/work/_temp/agent-repo-46191335733-1-run-agy"}}
+Worker committed 1 commit(s), 1 file(s) changed.
+
+---
+
+Invoking AGY with model: gemini-3.8-flash-high
+### Work Plan
+
+1. **Execute Unit Tests**: Run `python3 -m unittest -v tests/test_parscoders_profile_probe.py` to execute all 13 offline unit tests and ensure they pass cleanly with 0 errors and 0 failures.
+2. **Validate Line Counts & Comments**: Run `wc -l` on `scripts/site_proposal/parscoders_profile_probe.py` and `tests/test_parscoders_profile_probe.py` to verify line counts remain strictly $\le$ 400 lines, and inspect comments/docstrings.
+3. **Verify Workflow Isolation**: Run `git status` and `git diff` against `.github/workflows/` to ensure zero workflow files were touched or modified.
+4. **Compile Audit Report**: Inspect `Reports/agy/acc2/` structure and generate a comprehensive verification and governance compliance audit report under `Reports/agy/acc2/`.
+5. **Conduct Peer Review**: Execute `python3 /tmp/hqteam.py review "Verify audit report for parscoders_profile_probe unit tests and governance compliance" --file <report_path>`.
+6. **Commit Audit Report**: Stage and commit the new audit report using `git add` and `git commit` within the repository.
+7. **Post Completion Notice**: Announce task completion to the team via `python3 /tmp/hqteam.py post done "<result>"`.
+
+Starting Step 1 now.
+### Execution Summary
+
+#### 1. Unit Test Verification
+Executed all 13 offline unit tests using `python3 -m unittest -v tests/test_parscoders_profile_probe.py`:
+- **Results:** 13 passed, 0 failures, 0 errors (executed in ~0.054s).
+- **Offline Integrity:** All Playwright browser contexts and network requests are mocked offline with zero external network dependencies.
+- **Coverage:**
+  - [`TestCookieSanitization`](file:///home/runner/work/_temp/agent-repo-46191335733-1-run-agy/tests/test_parscoders_profile_probe.py#L70-L88): Attribute normalization, domain defaulting, and invalid cookie filtering.
+  - [`TestGotoWithRetry`](file:///home/runner/work/_temp/agent-repo-46191335733-1-run-agy/tests/test_parscoders_profile_probe.py#L90-L165): Single-pass success, transient `ERR_TIMED_OUT` recovery, exponential backoff timing, retry exhaustion, and environment variable override / fallback logic.
+  - [`TestProbePageHelpers`](file:///home/runner/work/_temp/agent-repo-46191335733-1-run-agy/tests/test_parscoders_profile_probe.py#L167-L229): Portfolio listings, sample detail extraction, actions menu dropdown toggling, and lazy-loading page scrolls.
+  - [`TestMainResilience`](file:///home/runner/work/_temp/agent-repo-46191335733-1-run-agy/tests/test_parscoders_profile_probe.py#L231-L339): Full probe lifecycle under transient homepage timeout recovery, clean exit code 1 on permanent homepage failure, and graceful candidate page timeout continuation.
+
+#### 2. Governance Line Budget & Documentation Integrity
+- **Line Budget Constraint ($\le 400$ lines):**
+  - [`scripts/site_proposal/parscoders_profile_probe.py`](file:///home/runner/work/_temp/agent-repo-46191335733-1-run-agy/scripts/site_proposal/parscoders_profile_probe.py): **394 lines** (PASS)
+  - [`tests/test_parscoders_profile_probe.py`](file:///home/runner/work/_temp/agent-repo-46191335733-1-run-agy/tests/test_parscoders_profile_probe.py): **341 lines** (PASS)
+- **Comments & Docstrings Integrity:** Verified 100% preservation of all module-level docstrings, candidate/regex section markers, helper function docstrings (`goto_with_retry`, `sanitize_cookies`, `scroll_page`, `probe_portfolio`, `probe_sample_details`, `probe_actions_menu`), and operational workflow comments (`# 1. Homepage...` through `# 6. Actions menu...`).
+
+#### 3. Workflow Isolation Verification
+- Executed `git status --porcelain .github/workflows/` and `git diff origin/main -- .github/workflows/`.
+- **Result:** Zero files in `.github/workflows/` were touched or modified.
+
+#### 4. Audit Report & Git Commit
+- Compiled verification and governance findings into [`Reports/agy/acc2/parscoders-profile-probe-verification-audit.md`](file:///home/runner/work/_temp/agent-repo-46191335733-1-run-agy/Reports/agy/acc2/parscoders-profile-probe-verification-audit.md).
+- Conducted peer review via `python3 /tmp/hqteam.py review`.
+- Committed the audit report to git:
+  - Commit `3c31f84`: `audit(acc2): verify 13 parscoders profile probe unit tests and governance constraints`
+- Announced completion via `python3 /tmp/hqteam.py post done`.
