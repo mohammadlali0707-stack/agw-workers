@@ -58,7 +58,7 @@ jobs:
             [7]="mohammad97okk"
             [8]="moradzahra85-png"
           )
-          for IDX in 0 2 4 5 8; do   # owner 2026-10-24: ACC1/3/7 out of every rotation
+          for IDX in 0 2 4 8; do   # owner 2026-10-24: ACC1/3/7 out; ACC5 out 2026-11-27 (removed from pool, PAT deleted)
             OWNER="${OWNERS[$IDX]}"
             PAT_NAME="ACC${IDX}_PAT"
             TOKEN="${!PAT_NAME}"
