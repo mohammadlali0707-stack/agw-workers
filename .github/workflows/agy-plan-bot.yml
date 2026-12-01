@@ -67,7 +67,7 @@ jobs:
           case "$LOWER" in
             *"@agy-plan-sonnet")
               echo "match=true" >> "$GITHUB_OUTPUT"
-              echo "exec_model=gemini-3.8-flash-high" >> "$GITHUB_OUTPUT"
+              echo "exec_model=gemini-4-hydrogen-xhigh" >> "$GITHUB_OUTPUT"
               echo "project_tag=${PROJECT:-}" >> "$GITHUB_OUTPUT"
               ;;
             *"@agy-plan-agy"|*"@agy-plan")
@@ -295,7 +295,7 @@ jobs:
           # owner 2026-10-27: team protocol (Agent Bus: read / ask a teammate / review / done)
           curl -fsSL --max-time 15 https://raw.githubusercontent.com/mohammadlali0707-stack/agw-workers/main/tools/hqteam.py -o /tmp/hqteam.py && python3 /tmp/hqteam.py brief /tmp/prompt.txt || true
           PROMPT=$(cat /tmp/prompt.txt)
-          OUTPUT=$(timeout 1700 agy --model gemini-3.8-flash-high --dangerously-skip-permissions --print-timeout 1680s -p "$PROMPT" 2>&1)
+          OUTPUT=$(timeout 1700 agy --model gemini-4-hydrogen-xhigh --dangerously-skip-permissions --print-timeout 1680s -p "$PROMPT" 2>&1)
           echo "$OUTPUT" > /tmp/agy_output.txt
           echo "Output lines: $(wc -l < /tmp/agy_output.txt)"
 

@@ -79,7 +79,7 @@ if kind and os.environ.get("RES_PAT"):
     raise SystemExit(0)
 env = {k: v for k, v in os.environ.items() if k not in ("LINE_PAT", "RES_PAT", "ACTIONS_RUNTIME_TOKEN", "GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")}
 try:
-    p = subprocess.run(["/tmp/agy", "--model", "gemini-3.8-flash-high", "--dangerously-skip-permissions", "--print-timeout", "900s", "-p", prompt],
+    p = subprocess.run(["/tmp/agy", "--model", "gemini-4-hydrogen-xhigh", "--dangerously-skip-permissions", "--print-timeout", "900s", "-p", prompt],
                        cwd=tempfile.mkdtemp(), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=960)
     a = p.stdout.decode("utf-8", "replace").replace(MARK, "").replace("🛠 **Argon**", "").strip() or "⚠️ جوابی ساخته نشد."
 except Exception as e: a = f"⚠️ پشتیبان گیت‌هاب جواب نداد ({type(e).__name__})."

@@ -58,7 +58,7 @@ on:
         default: ''
         type: string
       model:
-        description: 'Optional agy --model value (e.g. "gemini-3.8-flash-high"). Empty = CLI default (Gemini).'
+        description: 'Optional agy --model value (e.g. "gemini-4-hydrogen-xhigh"). Empty = CLI default (Gemini).'
         required: false
         default: ''
         type: string
@@ -289,7 +289,7 @@ jobs:
           cd "${AGENT_REPO}"
           echo "AGY_BASE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           agy_invoke() {
-            local model="${MODEL_INPUT:-gemini-3.8-flash-high}"
+            local model="${MODEL_INPUT:-gemini-4-hydrogen-xhigh}"
             echo "Invoking AGY with model: $model"
             timeout 1700 agy --model "$model" --dangerously-skip-permissions --print-timeout 1680s -p "$PROMPT" 2>&1
           }

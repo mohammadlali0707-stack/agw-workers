@@ -18,7 +18,7 @@ on:
         required: true
         type: string
       model:
-        description: 'Empty = Gemini. Set to gemini-3.8-flash-high for Sonnet execution.'
+        description: 'Empty = Gemini. Set to gemini-4-hydrogen-xhigh for Sonnet execution.'
         required: false
         default: ''
         type: string
@@ -72,7 +72,7 @@ jobs:
           case "$LOWER" in
             *"@sonnet-plan-approved")
               echo "match=true" >> "$GITHUB_OUTPUT"
-              echo "model=gemini-3.8-flash-high" >> "$GITHUB_OUTPUT"
+              echo "model=gemini-4-hydrogen-xhigh" >> "$GITHUB_OUTPUT"
               ;;
             *"@agy-plan-approved")
               echo "match=true" >> "$GITHUB_OUTPUT"

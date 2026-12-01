@@ -69,7 +69,7 @@ jobs:
           case "$LOWER" in
             *"@sonnet-plan-sonnet")
               echo "match=true" >> "$GITHUB_OUTPUT"
-              echo "exec_model=gemini-3.8-flash-high" >> "$GITHUB_OUTPUT"
+              echo "exec_model=gemini-4-hydrogen-xhigh" >> "$GITHUB_OUTPUT"
               echo "project_tag=${PROJECT:-}" >> "$GITHUB_OUTPUT"
               ;;
             *"@sonnet-plan-agy"|*"@sonnet-plan")
@@ -280,7 +280,7 @@ jobs:
       - name: Run AGY in planning mode (Gemini 3.8 Flash High, round-robin + quota-walk ACC0-ACC8)
         id: run_agy
         env:
-          MODEL_INPUT: "gemini-3.8-flash-high"
+          MODEL_INPUT: "gemini-4-hydrogen-xhigh"
         run: |
           set +e
           restore_token() {

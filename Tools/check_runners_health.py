@@ -14,7 +14,7 @@ Acc7: Acc7-R1, Acc7-R2, Acc7-R3 (mohammad97okk, M2)
 Acc8: Acc8-R1, Acc8-R2, Acc8-R3 (moradzahra85-png, zahra)
 
 Retired: ACC9 (permanently excluded from all pools and mappings)
-AI Model: Gemini 3.8 Flash High (gemini-3.8-flash-high)
+AI Model: Gemini 4 Hydrogen xhigh (gemini-4-hydrogen-xhigh)
 """
 
 import json
@@ -75,9 +75,9 @@ def audit_swarm_workflow():
     if not has_27_calc:
         return False, "Swarm runner selection does not calculate 9x3=27 slots"
 
-    # 3. Check model is Gemini 3.8 Flash High
-    if "gemini-3.8-flash-high" not in content:
-        return False, "Model gemini-3.8-flash-high not configured in swarm workflow"
+    # 3. Check model is Gemini 4 Hydrogen xhigh
+    if "gemini-4-hydrogen-xhigh" not in content:
+        return False, "Model gemini-4-hydrogen-xhigh not configured in swarm workflow"
 
     # 4. Check all 9 tokens are mapped (ACC0..ACC8)
     for idx in range(9):
@@ -110,7 +110,7 @@ def build_runner_registry():
                 "account_nickname": acc_info["nickname"],
                 "oauth_token_secret": f"AGW_TOKEN_ACC{acc_idx}",
                 "pat_secret": f"ACC{acc_idx}_PAT",
-                "ai_model": "gemini-3.8-flash-high",
+                "ai_model": "gemini-4-hydrogen-xhigh",
                 "status": "healthy",
             }
             units.append(unit)
@@ -145,7 +145,7 @@ def main():
             "accounts_count": len(ACCOUNTS),
             "slots_per_account": len(RUNNER_SLOTS),
             "retired_accounts_excluded": ["ACC9"],
-            "model": "gemini-3.8-flash-high",
+            "model": "gemini-4-hydrogen-xhigh",
             "scope_check": scope_msg,
             "swarm_check": swarm_msg,
             "units": units,

@@ -206,7 +206,7 @@ jobs:
           # owner 2026-10-27: team protocol (Agent Bus: read / ask a teammate / review / done)
           curl -fsSL --max-time 15 https://raw.githubusercontent.com/mohammadlali0707-stack/agw-workers/main/tools/hqteam.py -o /tmp/hqteam.py && python3 /tmp/hqteam.py brief /tmp/agy_prompt.txt || true
           PROMPT=$(cat /tmp/agy_prompt.txt)
-          timeout 1200 agy --model gemini-3.8-flash-high --dangerously-skip-permissions --print-timeout 1180s -p "$PROMPT" > /tmp/agy_output.txt 2>&1 || true
+          timeout 1200 agy --model gemini-4-hydrogen-xhigh --dangerously-skip-permissions --print-timeout 1180s -p "$PROMPT" > /tmp/agy_output.txt 2>&1 || true
 
           if [ ! -s /tmp/agy_output.txt ]; then
             echo "🤖 **$RUNNER_ID (Gemini 3.8 Flash High)**: Analyzing current project state and preparing next iteration... @agy-swarm" > /tmp/agy_output.txt

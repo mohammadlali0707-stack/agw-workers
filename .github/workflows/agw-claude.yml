@@ -20,7 +20,7 @@ on:
 
 jobs:
   claude:
-    # Disabled 2026-10-14 by owner policy: no Sonnet/Claude; all bots use gemini-3.8-flash-high.
+    # Disabled 2026-10-14 by owner policy: no Sonnet/Claude; all bots use gemini-4-hydrogen-xhigh.
     if: >
       false && (
         endsWith(github.event.comment.body, '@claude') || endsWith(github.event.comment.body, '@claude\n') || endsWith(github.event.comment.body, '@claude\r\n') ||

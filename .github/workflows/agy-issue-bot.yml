@@ -202,4 +202,4 @@ jobs:
             --field "issue_number=$ISSUE_NUMBER" \
             --field "callback_id=same-repo-${ISSUE_NUMBER}-${RUN_ID}" \
             --field "callback_repo=$REPO" \
-            --field "model=gemini-3.8-flash-high"
+            --field "model=gemini-4-hydrogen-xhigh"

@@ -67,7 +67,7 @@ def run_work(cid, job, home):
         hq = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hqteam.py")
         subprocess.run(["python3", hq, "brief", pf, job.get("topic", "")], env=dict(SAFE_ENV, HQTEAM_NAME=job.get("who", "argon-task")), timeout=60,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        p = subprocess.run(["/tmp/agy", "--model", "gemini-3.8-flash-high", "--dangerously-skip-permissions", "--print-timeout", "1680s", "-p", open(pf).read()],
+        p = subprocess.run(["/tmp/agy", "--model", "gemini-4-hydrogen-xhigh", "--dangerously-skip-permissions", "--print-timeout", "1680s", "-p", open(pf).read()],
                            cwd=cwd, env=dict(SAFE_ENV, HOME=home, HQTEAM_NAME=job.get("who", "argon-task")), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1750)
         out, rc = p.stdout.decode("utf-8", "replace").strip(), p.returncode
         if repo:
@@ -101,7 +101,7 @@ def run_job(cid, job, home):
     t = time.time(); out, rc = "", 1
     try:
         work = f"{home}/work"; shutil.rmtree(work, ignore_errors=True); os.makedirs(work)
-        p = subprocess.run(["/tmp/agy", "--model", "gemini-3.8-flash-high", "--dangerously-skip-permissions", "--print-timeout", "1680s",
+        p = subprocess.run(["/tmp/agy", "--model", "gemini-4-hydrogen-xhigh", "--dangerously-skip-permissions", "--print-timeout", "1680s",
                             "-p", PRE + job.get("prompt", "")], cwd=work, env=dict(SAFE_ENV, HOME=home), stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=1700)
         out, rc = p.stdout.decode("utf-8", "replace").strip(), p.returncode
