@@ -136,6 +136,8 @@ jobs:
           STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
             -X POST "$EXPECTED_URL" \
             -H "Content-Type: application/json" \
+            -H "CF-Access-Client-Id: ${{ secrets.CF_ACCESS_CLIENT_ID }}" \
+            -H "CF-Access-Client-Secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}" \
             -d '{"action":"health_check","test":true}' \
             --max-time 10 2>/dev/null || echo "000")
 
