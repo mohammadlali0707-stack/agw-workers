@@ -130,17 +130,35 @@ jobs:
       - name: Verify webhook endpoint is reachable
         # always(): this half needs no GitHub permission, so a skipped
         # configuration check above must not silently skip it too.
+        # The probe runs ON Oracle, not on the runner: Cloudflare bot
+        # protection blocks the runner's Azure IP before Access can evaluate
+        # the token, so the runner can never reach the endpoint directly.
+        # Oracle holds a forced-command SSH key (GATE2_ORACLE_SSH_KEY) that can
+        # only run the probe script; the step passes/fails on the probe result.
         if: always()
+        env:
+          ORACLE_HOST: "159.54.180.96"
         run: |
-          echo "=== Checking n8n endpoint reachability ==="
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -X POST "$EXPECTED_URL" \
-            -H "Content-Type: application/json" \
-            -H "CF-Access-Client-Id: ${{ secrets.CF_ACCESS_CLIENT_ID }}" \
-            -H "CF-Access-Client-Secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}" \
-            -d '{"action":"health_check","test":true}' \
-            --max-time 10 2>/dev/null || echo "000")
+          set -e
+          echo "=== Checking n8n endpoint reachability (probe on Oracle) ==="
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.GATE2_ORACLE_SSH_KEY }}" > ~/.ssh/gate2_probe_key
+          chmod 600 ~/.ssh/gate2_probe_key
+          ssh-keygen -y -f ~/.ssh/gate2_probe_key > /dev/null || { echo "❌ SSH key is invalid"; rm -f ~/.ssh/gate2_probe_key; exit 1; }
 
+          # The forced command on this key runs the probe script; a bare ssh
+          # invocation runs it. Capture output; the script prints HTTP_STATUS=N.
+          set +e
+          PROBE_OUT=$(ssh -i ~/.ssh/gate2_probe_key \
+            -o StrictHostKeyChecking=accept-new \
+            -o BatchMode=yes -o ConnectTimeout=30 -T \
+            "ubuntu@$ORACLE_HOST" 2>&1)
+          set -e
+          echo "$PROBE_OUT"
+          rm -f ~/.ssh/gate2_probe_key
+
+          STATUS=$(echo "$PROBE_OUT" | grep -oE 'HTTP_STATUS=[0-9]+' | tail -n 1 | cut -d= -f2)
+          [ -z "$STATUS" ] && STATUS="000"
           echo "HTTP_STATUS=$STATUS" >> "$GITHUB_ENV"
 
           # n8n returns 200 (processed) or 400 (bad payload but reachable) = OK
@@ -151,7 +169,7 @@ jobs:
           elif [ "$STATUS" = "404" ]; then
             echo "FAIL_TYPE=config_error" >> "$GITHUB_ENV"
             echo "FAIL_MESSAGE=HTTP 404: Webhook route not found. The endpoint path is incorrect or the n8n workflow is inactive/unregistered." >> "$GITHUB_ENV"
-           echo "❌ n8n endpoint config error (HTTP 404: route not found / workflow inactive)"
+            echo "❌ n8n endpoint config error (HTTP 404: route not found / workflow inactive)"
             exit 1
           elif [ "$STATUS" = "000" ] || [ "$STATUS" -ge 500 ] 2>/dev/null; then
             echo "FAIL_TYPE=server_failure" >> "$GITHUB_ENV"
@@ -164,7 +182,6 @@ jobs:
             echo "❌ n8n endpoint unexpected response (HTTP $STATUS)"
             exit 1
           fi
-
       - name: Post alert if webhook health fails
         if: failure()
         env:
