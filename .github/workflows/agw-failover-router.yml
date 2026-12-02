@@ -93,19 +93,19 @@ jobs:
             CANDIDATE=$(( (FAILED_ACCOUNT + OFFSET) % 9 ))
             # ACC6 is untrusted: it routes failovers but never executes them.
             [ "$CANDIDATE" = "6" ] && continue
-            # Notion AI 2026-10-23 owner rule: ACC1, ACC3, ACC7 are no longer Pro -- never give them work; ACC5 removed 2026-11-27 -- never route to it
-            case "$CANDIDATE" in 1|3|5|7) continue ;; esac
+            # Notion AI 2026-10-23 owner rule: ACC1, ACC3, ACC7 are no longer Pro -- never give them work; ACC5 removed 2026-11-27 -- never route to it; owner order 2026-12-01: only ACC6+ACC8 active for now, ACC0/ACC2/ACC4 sidelined
+            case "$CANDIDATE" in 0|1|2|3|4|5|7) continue ;; esac
             case "$TRIED_PADDED" in
               *",${CANDIDATE},"*) ;;
               *) NEXT="$CANDIDATE"; break ;;
             esac
           done
           if [ -z "$NEXT" ]; then
-            echo "::error::All eligible workers (ACC0-ACC8 except ACC6) have already been attempted for callback ${CALLBACK_ID}"
+            echo "::error::All eligible workers (ACC8 only for now, ACC6 routes) have already been attempted for callback ${CALLBACK_ID}"
             if [ -n "$ISSUE_NUMBER" ]; then
               GH_TOKEN="$ACC6_PAT" gh issue comment "$ISSUE_NUMBER" \
                 --repo "${CALLBACK_REPO:-mohammadlali0707-stack/agw-workers}" \
-                --body "همهٔ کارگرهای ACC0 تا ACC8 (به‌جز ACC6) برای این تسک امتحان شدند و خطای فنی داشتند. آخرین خطا: ${FAILURE_REASON}" || true
+                --body "همهٔ کارگرهای فعال (فعلاً فقط ACC8) برای این تسک امتحان شدند و خطای فنی داشتند. آخرین خطا: ${FAILURE_REASON}" || true
             fi
             exit 1
           fi
