@@ -396,7 +396,7 @@ jobs:
           gh issue comment "$ISSUE_NUMBER" --repo "$TARGET_REPO" --body-file /tmp/agy_comment.txt
 
       - name: Push changes made by the agent
-        if: steps.checkout_target.outputs.has_repo == 'true' && steps.run_agy.outputs.agy_ok == 'true'
+        if: always() && steps.checkout_target.outputs.has_repo == 'true' && steps.run_agy.outputs.agy_ok == 'true'
         env:
           TARGET_REPO: ${{ inputs.target_repo }}
           TARGET_BRANCH: ${{ inputs.target_branch }}
