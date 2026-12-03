@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install ffmpeg
-        if: inputs.mode != 'channel'
+        if: inputs.mode == 'concat' || inputs.mode == 'single'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
@@ -108,7 +108,7 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v4
-        if: inputs.mode != 'channel'
+        if: inputs.mode == 'concat' || inputs.mode == 'single'
         with:
           name: youtube-job-${{ inputs.job_id }}
           path: out/final.mp4
@@ -116,13 +116,13 @@ jobs:
           retention-days: 7
 
       - name: Setup Python for YouTube upload
-        if: inputs.mode != 'channel'
+        if: inputs.mode == 'concat' || inputs.mode == 'single'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Upload to YouTube if secrets exist
-        if: inputs.mode != 'channel'
+        if: inputs.mode == 'concat' || inputs.mode == 'single'
         continue-on-error: true
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
