@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "concat = Drive clips into one long video; single = upload one video (Short or regular); channel = show the authenticated YouTube channel, no upload"
+        description: "concat = Drive clips into one long video; single = upload one video (Short or regular); channel = show the authenticated YouTube channel, no upload; delete = permanently delete one video by ID"
         required: false
         default: "concat"
         type: choice
-        options: [concat, single, channel]
+        options: [concat, single, channel, delete]
       job_id:
         description: Data-table job id
         required: false
@@ -46,6 +46,10 @@ on:
         description: unlisted, private, or public
         required: false
         default: unlisted
+        type: string
+      video_id:
+        description: Video ID to delete (delete mode only)
+        required: false
         type: string
 
 permissions:
@@ -167,4 +171,35 @@ jobs:
               print("channel id:", item.get("id"))
               print("custom url:", sn.get("customUrl"))
               print("subscribers:", item.get("statistics", {}).get("subscriberCount"))
+          EOF
+
+      - name: Delete a YouTube video (delete mode)
+        if: inputs.mode == 'delete'
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          VIDEO_ID: ${{ inputs.video_id }}
+        run: |
+          python3 -m pip install --quiet google-api-python-client google-auth google-auth-oauthlib
+          python3 - <<'EOF'
+          import os, sys
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+          from google.auth.transport.requests import Request
+          cid = (os.environ.get("YOUTUBE_CLIENT_ID") or "").strip()
+          sec = (os.environ.get("YOUTUBE_CLIENT_SECRET") or "").strip()
+          ref = (os.environ.get("YOUTUBE_REFRESH_TOKEN") or "").strip()
+          vid = (os.environ.get("VIDEO_ID") or "").strip()
+          if not cid or not sec or not ref:
+              print("YouTube secrets missing; cannot delete.")
+              raise SystemExit(1)
+          if not vid:
+              print("VIDEO_ID is empty; nothing to delete.")
+              raise SystemExit(1)
+          creds = Credentials(token=None, refresh_token=ref, client_id=cid, client_secret=sec, token_uri="https://oauth2.googleapis.com/token", scopes=["https://www.googleapis.com/auth/youtube"])
+          creds.refresh(Request())
+          yt = build("youtube", "v3", credentials=creds)
+          yt.videos().delete(id=vid).execute()
+          print("DELETED video:", vid)
           EOF
