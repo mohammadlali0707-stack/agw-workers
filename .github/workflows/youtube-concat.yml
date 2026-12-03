@@ -150,7 +150,7 @@ jobs:
           if not cid or not sec or not ref:
               print("YouTube secrets missing; cannot identify channel.")
               raise SystemExit(0)
-          creds = Credentials(token=None, refresh_token=ref, client_id=cid, client_secret=sec, token_uri="https://oauth2.googleapis.com/token", scopes=["https://www.googleapis.com/auth/youtube.upload"])
+          creds = Credentials(token=None, refresh_token=ref, client_id=cid, client_secret=sec, token_uri="https://oauth2.googleapis.com/token", scopes=["https://www.googleapis.com/auth/youtube"])
           from google.auth.transport.requests import Request
           creds.refresh(Request())
           try:
