@@ -33,7 +33,7 @@ def main():
         client_id=client_id,
         client_secret=client_secret,
         token_uri="https://oauth2.googleapis.com/token",
-        scopes=["https://www.googleapis.com/auth/youtube.upload"],
+        scopes=["https://www.googleapis.com/auth/youtube"],
     )
     tags = [t.strip() for t in os.environ.get("YT_TAGS", "").split(",") if t.strip()]
     privacy = os.environ.get("YT_PRIVACY") or "unlisted"
