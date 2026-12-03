@@ -3,18 +3,35 @@ name: YouTube concat
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "concat = Drive clips into one long video; single = upload one video (Short or regular); channel = show the authenticated YouTube channel, no upload"
+        required: false
+        default: "concat"
+        type: choice
+        options: [concat, single, channel]
       job_id:
         description: Data-table job id
-        required: true
+        required: false
+        default: "manual"
         type: string
       folder_url:
-        description: Public Google Drive folder URL containing clips named 1, 2, 3...
+        description: Public Google Drive folder URL containing clips named 1, 2, 3... (concat mode)
         required: false
         type: string
       clip_urls:
-        description: Optional fallback. One public HTTPS URL per line
+        description: Optional fallback. One public HTTPS URL per line (concat mode)
         required: false
         type: string
+      video_url:
+        description: Single video file URL (single mode). A direct mp4 link, or a Reel URL on n8n.airboxvip.top/reels/
+        required: false
+        type: string
+      video_kind:
+        description: "short = vertical 9:16, max 180s (becomes a YouTube Short); regular = any video"
+        required: false
+        default: "short"
+        type: choice
+        options: [short, regular]
       title:
         required: false
         type: string
@@ -42,20 +59,52 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install ffmpeg
+        if: inputs.mode != 'channel'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Download clips
+      - name: Download clips (concat mode)
+        if: inputs.mode == 'concat'
         env:
           FOLDER_URL: ${{ inputs.folder_url }}
           CLIP_URLS: ${{ inputs.clip_urls }}
         run: python3 scripts/download_drive_folder.py
 
-      - name: Concat clips
+      - name: Concat clips (concat mode)
+        if: inputs.mode == 'concat'
         run: python3 scripts/concat_clips.py
 
+      - name: Download single video (single mode)
+        if: inputs.mode == 'single'
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+          VIDEO_KIND: ${{ inputs.video_kind }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          set -e
+          mkdir -p out
+          if [ -z "$VIDEO_URL" ]; then echo "video_url is required in single mode" >&2; exit 1; fi
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          if echo "$VIDEO_URL" | grep -q "n8n.airboxvip.top" && [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            curl -L -A "$UA" -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" -o out/final.mp4 "$VIDEO_URL"
+          else
+            curl -L -A "$UA" -o out/final.mp4 "$VIDEO_URL"
+          fi
+          test -s out/final.mp4 || { echo "download failed or empty" >&2; exit 1; }
+          W=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 out/final.mp4)
+          H=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 out/final.mp4)
+          D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 out/final.mp4)
+          echo "video: ${W}x${H}, duration ${D}s"
+          if [ -z "$W" ] || [ -z "$H" ] || [ -z "$D" ]; then echo "ffprobe could not read out/final.mp4 (not a video?)" >&2; exit 1; fi
+          if [ "$VIDEO_KIND" = "short" ]; then
+            python3 -c "import sys; w,h,d=int('$W'),int('$H'),float('$D'); sys.exit(0 if (h>w and d<=180) else 1)" || { echo "Short check failed: need vertical 9:16 and <=180s (got ${W}x${H}, ${D}s)" >&2; exit 1; }
+            echo "Short check OK (vertical, <=180s)"
+          fi
+
       - uses: actions/upload-artifact@v4
+        if: inputs.mode != 'channel'
         with:
           name: youtube-job-${{ inputs.job_id }}
           path: out/final.mp4
@@ -63,11 +112,13 @@ jobs:
           retention-days: 7
 
       - name: Setup Python for YouTube upload
+        if: inputs.mode != 'channel'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Upload to YouTube if secrets exist
+        if: inputs.mode != 'channel'
         continue-on-error: true
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -80,3 +131,40 @@ jobs:
         run: |
           python3 -m pip install --quiet google-api-python-client google-auth google-auth-oauthlib
           python3 scripts/youtube_upload.py
+
+      - name: Show authenticated YouTube channel (channel mode)
+        if: inputs.mode == 'channel'
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          python3 -m pip install --quiet google-api-python-client google-auth google-auth-oauthlib
+          python3 - <<'EOF'
+          import os, json, urllib.request
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+          cid = (os.environ.get("YOUTUBE_CLIENT_ID") or "").strip()
+          sec = (os.environ.get("YOUTUBE_CLIENT_SECRET") or "").strip()
+          ref = (os.environ.get("YOUTUBE_REFRESH_TOKEN") or "").strip()
+          if not cid or not sec or not ref:
+              print("YouTube secrets missing; cannot identify channel.")
+              raise SystemExit(0)
+          creds = Credentials(token=None, refresh_token=ref, client_id=cid, client_secret=sec, token_uri="https://oauth2.googleapis.com/token", scopes=["https://www.googleapis.com/auth/youtube.upload"])
+          from google.auth.transport.requests import Request
+          creds.refresh(Request())
+          try:
+              with urllib.request.urlopen("https://oauth2.googleapis.com/tokeninfo?access_token=" + creds.token, timeout=30) as r:
+                  info = json.load(r)
+              print("tokeninfo email:", info.get("email"))
+          except Exception as e:
+              print("tokeninfo email: (not available)", e)
+          yt = build("youtube", "v3", credentials=creds)
+          ch = yt.channels().list(mine=True, part="snippet,statistics").execute()
+          for item in ch.get("items", []):
+              sn = item["snippet"]
+              print("channel title:", sn.get("title"))
+              print("channel id:", item.get("id"))
+              print("custom url:", sn.get("customUrl"))
+              print("subscribers:", item.get("statistics", {}).get("subscriberCount"))
+          EOF
