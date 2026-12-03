@@ -69,6 +69,8 @@ jobs:
         env:
           FOLDER_URL: ${{ inputs.folder_url }}
           CLIP_URLS: ${{ inputs.clip_urls }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: python3 scripts/download_drive_folder.py
 
       - name: Concat clips (concat mode)
