@@ -38,14 +38,7 @@ def make_opener():
 
 
 def fetch(opener, url: str):
-    headers = {"User-Agent": UA}
-    if "n8n.airboxvip.top" in url:
-        cid = os.environ.get("CF_ACCESS_CLIENT_ID") or ""
-        csec = os.environ.get("CF_ACCESS_CLIENT_SECRET") or ""
-        if cid and csec:
-            headers["CF-Access-Client-Id"] = cid
-            headers["CF-Access-Client-Secret"] = csec
-    req = urllib.request.Request(url, headers=headers)
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
     with opener.open(req, timeout=180) as resp:
         return resp.read(), (resp.headers.get("Content-Type") or ""), resp.geturl()
 
