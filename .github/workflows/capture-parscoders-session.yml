@@ -56,7 +56,18 @@ jobs:
         env:
           # Route Google/site traffic through the Oracle exit (Xray on 127.0.0.1:10809).
           GWEB_PROXY: http://127.0.0.1:10809
-        run: python3 scripts/site_proposal/capture_parscoders.py
+        run: |
+          # Retry: 2026-12-10 run died on a transient ERR_CONNECTION_CLOSED
+          # reaching parscoders.com/login through the Oracle exit.
+          for attempt in 1 2 3; do
+            if python3 scripts/site_proposal/capture_parscoders.py; then
+              exit 0
+            fi
+            echo "capture attempt $attempt failed"
+            sleep 20
+          done
+          echo "::error::ParsCoders session capture failed after 3 attempts"
+          exit 1
 
       - name: Update SITE_SESSION_PARSCODERS secret
         if: success()
