@@ -63,7 +63,7 @@ jobs:
           case ",$LABELS," in
             *,sonnet-chat,*) HAS_LABEL=true ;;
           esac
-          ACC_IDX=$(( GITHUB_RUN_NUMBER % 9 ))
+          ACC_IDX=6  # owner order 2026-12-01: only ACC6+ACC8 active; ACC6 is the working identity in this repo
           echo "acc_index=$ACC_IDX" >> "$GITHUB_OUTPUT"
           case "$LOWER" in
             *"@sonnet-chat-end")
