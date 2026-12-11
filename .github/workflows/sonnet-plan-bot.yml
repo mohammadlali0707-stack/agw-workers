@@ -64,7 +64,7 @@ jobs:
           TRIMMED="$(strip_footer "$TRIMMED")"
           LOWER="$(printf '%s' "$TRIMMED" | tr '[:upper:]' '[:lower:]')"
           PROJECT=$(echo "$LOWER" | grep -oE '(coffeenet|status|ccp|agw|n8n|cr)[[:space:]]+@sonnet-plan(-agy|-sonnet)?$' | awk '{print $1}')
-          ACC_IDX=$(( GITHUB_RUN_NUMBER % 9 ))
+          ACC_IDX=6  # owner order 2026-12-01: only ACC6+ACC8 active; ACC6 is the working identity in this repo
           echo "acc_index=$ACC_IDX" >> "$GITHUB_OUTPUT"
           case "$LOWER" in
             *"@sonnet-plan-sonnet")
