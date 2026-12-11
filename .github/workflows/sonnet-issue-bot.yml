@@ -85,8 +85,8 @@ jobs:
               esac
 
               echo "target_repo=$TARGET_REPO" >> "$GITHUB_OUTPUT"
-              # Round-robin AGW_TOKEN_ACC0-ACC8. run_number 1 -> ACC1, 8 -> ACC8, 9 -> ACC0.
-              ACC_IDX=$(( GITHUB_RUN_NUMBER % 9 ))
+              # Was round-robin AGW_TOKEN_ACC0-ACC8; owner order 2026-12-01 limits the pool to ACC6+ACC8.
+              ACC_IDX=6  # owner order 2026-12-01: only ACC6+ACC8 active; ACC6 is the working identity in this repo
               echo "acc_index=$ACC_IDX" >> "$GITHUB_OUTPUT"
               ;;
             *)
