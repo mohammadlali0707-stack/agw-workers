@@ -127,13 +127,11 @@ jobs:
                 *)         TARGET_REPO="mohammadlali0707-stack/Control-Room" ;;
               esac
 
-              # Pick a random worker from ACC1-ACC8 (never ACC6 which hosts this repo,
-              # never ACC9 which is retired, never ACC0 which is reserved for the owner)
-              ACC_IDX=$(( (RANDOM % 7) + 1 ))
-              # Map: 1->1, 2->2, 3->3, 4->4, 5->5, 6->7, 7->8
-              if [ "$ACC_IDX" -ge 6 ]; then
-                ACC_IDX=$(( ACC_IDX + 1 ))
-              fi
+              # Owner order 2026-12-01: only ACC6+ACC8 active. ACC6 hosts/routes
+              # and never executes cross-account work, so ACC8 is the only worker.
+              # (Was: random ACC1-ACC8, which sent the 2026-12-11 morning report
+              # to sidelined ACC3.)
+              ACC_IDX=8
 
               echo "target_repo=$TARGET_REPO" >> "$GITHUB_OUTPUT"
               echo "acc_index=$ACC_IDX" >> "$GITHUB_OUTPUT"
