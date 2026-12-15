@@ -1,0 +1,149 @@
+name: Antigravity mint token
+
+# Mints a fresh Antigravity OAuth token (AGW_TOKEN_ACC<idx> +
+# AGW_INSTALL_ID_ACC<idx>) inside a GitHub runner's headed desktop.
+# The owner logs in with the target Google account himself through a
+# remote view (noVNC over a cloudflared tunnel). Manual dispatch only.
+# Token values are never printed, logged or committed. This repo is
+# PUBLIC, so run logs are public: the live noVNC URL is NEVER printed;
+# it is written to the PRIVATE hq-ai-results repo
+# (jobs/agy-mint-<account>-<run_id>/novnc-url.txt) and handed to the
+# owner in chat. Temp files are shredded at the end of every run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      account:
+        description: 'Account to mint (acc0, acc2, acc4, acc5, acc6, acc8)'
+        required: true
+        default: 'acc5'
+        type: string
+
+run-name: agy-mint ${{ inputs.account }}
+
+permissions:
+  contents: read
+
+jobs:
+  mint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      ACC_INPUT: ${{ inputs.account }}
+      RUN_ID_INPUT: ${{ github.run_id }}
+      GH_TOKEN: ${{ secrets.ACC6_PAT }}
+      SECRET_REPO: mohammadlali0707-stack/agw-workers
+      RESULTS_REPO: mohammadlali0707-stack/hq-ai-results
+    steps:
+      - name: Checkout agw-workers
+        uses: actions/checkout@v4
+
+      - name: Checkout hq-ai-results (private, for the noVNC URL)
+        uses: actions/checkout@v4
+        with:
+          repository: mohammadlali0707-stack/hq-ai-results
+          token: ${{ secrets.ACC6_PAT }}
+          path: hq-ai-results
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install desktop, VNC and browser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb x11vnc novnc websockify xterm
+          curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/chrome.deb
+          sudo apt-get install -y -qq /tmp/chrome.deb
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+          echo "install done"
+
+      - name: Install AGY CLI from HF Dataset
+        env:
+          HF_TOKEN: ${{ secrets.AGW_HF_TOKEN }}
+        run: |
+          curl -L -H "Authorization: Bearer $HF_TOKEN" \
+            "https://huggingface.co/datasets/stranger777777/agw-cli-bin/resolve/main/cli_linux_x64.tar.gz" \
+            -o /tmp/cli.tar.gz
+          mkdir -p /tmp/agx
+          tar -xzf /tmp/cli.tar.gz -C /tmp/agx
+          CLI_BIN=$(find /tmp/agx -type f \( -name "antigravity" -o -name "agy" \) | head -1)
+          if [ -z "$CLI_BIN" ]; then
+            CLI_BIN=$(find /tmp/agx -type f -executable | head -1)
+          fi
+          mkdir -p /tmp/agy-bin
+          install -m 0755 "$CLI_BIN" /tmp/agy-bin/agy
+          echo "/tmp/agy-bin" >> "$GITHUB_PATH"
+          /tmp/agy-bin/agy --version 2>/dev/null || echo "agy ready"
+
+      - name: Set up Oracle exit (Xray)
+        env:
+          XRAY_CONFIG: ${{ secrets.XRAY_CONFIG }}
+        run: |
+          set +e
+          curl -sSL https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip -o /tmp/xray.zip && unzip -qo /tmp/xray.zip -d /tmp/xray
+          printf '%s' "$XRAY_CONFIG" > /tmp/xray/config.json
+          (/tmp/xray/xray run -c /tmp/xray/config.json > /tmp/xray.log 2>&1 &)
+          sleep 3
+          echo "egress via proxy: $(curl -sf --max-time 15 --proxy http://127.0.0.1:10809 https://ifconfig.me)"
+          echo "xray started"
+
+      - name: Mint Antigravity token in runner desktop
+        env:
+          GWEB_PROXY: http://127.0.0.1:10809
+          MINT_ACCOUNT: ${{ inputs.account }}
+          MINT_POLL_SECS: '2400'
+          MINT_RESULTS_DIR: hq-ai-results
+          MINT_RUN_ID: ${{ github.run_id }}
+        run: python3 tools/agy_mint.py
+
+      - name: Seal token and installation id into secrets
+        if: success()
+        run: |
+          idx="${ACC_INPUT#acc}"
+          test -f "/tmp/agy-token-${ACC_INPUT}.json" || { echo "token file missing"; exit 1; }
+          base64 -w0 "/tmp/agy-token-${ACC_INPUT}.json" > /tmp/agy-token.b64
+          gh secret set "AGW_TOKEN_ACC${idx}" --repo "${SECRET_REPO}" < /tmp/agy-token.b64
+          echo "sealed AGW_TOKEN_ACC${idx}"
+          if [ -f "/tmp/agy-install-${ACC_INPUT}.txt" ]; then
+            gh secret set "AGW_INSTALL_ID_ACC${idx}" --repo "${SECRET_REPO}" < "/tmp/agy-install-${ACC_INPUT}.txt"
+            echo "sealed AGW_INSTALL_ID_ACC${idx}"
+          else
+            echo "no installation_id file; AGW_INSTALL_ID_ACC${idx} untouched"
+          fi
+
+      - name: Publish noVNC URL to private results repo
+        if: always()
+        run: |
+          test -f /tmp/novnc-url.txt || { echo "no noVNC URL file"; exit 0; }
+          jobdir="jobs/agy-mint-${ACC_INPUT}-${RUN_ID_INPUT}"
+          mkdir -p "hq-ai-results/${jobdir}"
+          cp /tmp/novnc-url.txt "hq-ai-results/${jobdir}/novnc-url.txt"
+          cd hq-ai-results
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "${jobdir}"
+          if git diff --staged --quiet; then
+            echo "No changes to commit in hq-ai-results."
+            exit 0
+          fi
+          git commit -m "agy-mint: ${ACC_INPUT} run ${RUN_ID_INPUT} noVNC URL [skip ci]"
+          for i in 1 2 3 4 5; do
+            git rebase --abort 2>/dev/null || true
+            if git pull --rebase -X theirs origin main && git push origin HEAD:main; then
+              echo "noVNC URL published to private results repo."
+              exit 0
+            fi
+            sleep $((i * 2))
+          done
+          echo "WARNING: failed to push noVNC URL after 5 attempts."
+          exit 0
+
+      - name: Shred token files and browser profile
+        if: always()
+        run: |
+          shred -u /tmp/agy-token-*.json /tmp/agy-token.b64 2>/dev/null || rm -f /tmp/agy-token-*.json /tmp/agy-token.b64
+          rm -rf /tmp/chrome-profile /tmp/novnc-url.txt ~/.gemini/antigravity-cli
+          echo "shredded"
