@@ -97,7 +97,8 @@ jobs:
           MINT_POLL_SECS: '2400'
           MINT_RESULTS_DIR: hq-ai-results
           MINT_RUN_ID: ${{ github.run_id }}
-        run: python3 tools/agy_mint.py
+          GEMINI_WEB_COOKIES: ${{ secrets.GEMINI_WEB_COOKIES_ACC5 }}
+        run: pip install -q websocket-client && python3 tools/agy_mint.py
 
       - name: Seal token and installation id into secrets
         if: success()
