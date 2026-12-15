@@ -1,0 +1,45 @@
+name: drive-acc5-setup
+
+# اتصال یک‌باره‌ی درایو ACC5 (۵ ترابایت) به پایپلاین مکتب‌خونه.
+# محمد داخل مرورگر میوز با حساب ACC5 رضایت drive.file می‌دهد و کد
+# یک‌بارمصرف را همین‌جا وارد می‌کند؛ اسکریپت توکن را می‌گیرد، پوشه‌ی
+# خصوصی آرشیو را می‌سازد و چهار ACC5_DRIVE_* secret را مستقیم در
+# ریپوی خصوصی پایپلاین می‌نویسد. هیچ رمز/توکنی چاپ نمی‌شود.
+# کد بدون client secret (که فقط در Secrets می‌ماند) قابل استفاده نیست.
+
+on:
+  workflow_dispatch:
+    inputs:
+      auth_code:
+        description: "کد رضایت گوگل ACC5 (از نوار آدرس بعد از رضایت؛ یک‌بارمصرف)"
+        required: true
+      root_folder_name:
+        description: "نام پوشه‌ی ریشه‌ی آرشیو در درایو ACC5"
+        required: false
+        default: "Maktabkhooneh Archive"
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyNaCl (GitHub secret sealed-box encryption)
+        run: pip install --quiet pynacl
+
+      - name: Exchange code, create archive folder, write pipeline secrets
+        env:
+          AUTH_CODE: ${{ inputs.auth_code }}
+          ROOT_FOLDER_NAME: ${{ inputs.root_folder_name }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          ACC6_PAT: ${{ secrets.ACC6_PAT }}
+        run: python3 scripts/drive_acc5_setup.py
