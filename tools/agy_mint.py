@@ -313,9 +313,16 @@ def inject_gemini_cookies():
         c=CDP(); c.call("Network.enable"); c.call("Page.enable")
         n=0
         for k,v in cookies.items():
-            if isinstance(v,str) and v:
-                c.call("Network.setCookie",{"name":k,"value":v,"domain":".google.com","path":"/","secure":True}); n+=1
+            if not (isinstance(v,str) and v): continue
+            if k.startswith("__Host-"):
+                c.call("Network.setCookie",{"name":k,"value":v,"url":"https://accounts.google.com/","path":"/","secure":True})
+                c.call("Network.setCookie",{"name":k,"value":v,"url":"https://www.google.com/","path":"/","secure":True})
+            else:
+                c.call("Network.setCookie",{"name":k,"value":v,"domain":".google.com","path":"/","secure":True})
+            n+=1
         log(f"injected {n} google cookies into runner Chrome")
+        c.call("Page.navigate",{"url":"https://gemini.google.com/"})
+        time.sleep(8)
         c.call("Page.navigate",{"url":"https://myaccount.google.com/"})
         time.sleep(6)
         txt=c.eval("document.body?document.body.innerText.slice(0,500):''") or ""
