@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Mint a fresh Antigravity OAuth token inside a GitHub runner.
 
-Desktop pattern mirrors tools/gemini_mint.py: Xvfb + x11vnc + noVNC +
-cloudflared; the live noVNC URL is NEVER printed (public repo logs), it is
-published early to the PRIVATE hq-ai-results repo. The owner logs in with
-the target Google account himself in the runner browser. agy CLI is
-started headfully; its OAuth URL (captured to a file, never logged) is
-opened in Chrome on the desktop if agy does not open a browser itself.
-Polls for ~/.gemini/antigravity-cli/antigravity-oauth-token, then copies
-token + installation_id to /tmp for the workflow to seal as secrets
+Desktop pattern mirrors tools/gemini_mint.py: Xvfb + fluxbox + x11vnc +
+noVNC + cloudflared; the live noVNC URL is NEVER printed (public repo
+logs), it is published to the PRIVATE hq-ai-results repo together with a
+desktop screenshot proving the screen is not black. The owner logs in
+with the target Google account himself in the runner browser. Chrome is
+launched first (visible, verified over CDP) and agy runs in a visible
+xterm; its OAuth URL (captured to a file, never logged) is opened in
+Chrome if agy does not open a browser itself. Polls for
+~/.gemini/antigravity-cli/antigravity-oauth-token, then copies token +
+installation_id to /tmp for the workflow to seal as secrets
 AGW_TOKEN_ACC<idx> (base64) and AGW_INSTALL_ID_ACC<idx>. Values are
 never printed; temp files are shredded by the workflow.
 """
@@ -18,6 +20,7 @@ ACCOUNT = os.environ.get("MINT_ACCOUNT", "acc5")
 POLL_SECS = int(os.environ.get("MINT_POLL_SECS", "2400") or "2400")
 DISPLAY = ":99"
 URL_FILE = "/tmp/novnc-url.txt"
+SHOT_FILE = "/tmp/desktop-shot.png"
 TOKEN_SRC = os.path.expanduser("~/.gemini/antigravity-cli/antigravity-oauth-token")
 INSTALL_SRC = os.path.expanduser("~/.gemini/antigravity-cli/installation_id")
 NOVNC_RE = re.compile(r"https://[A-Za-z0-9-]+\.trycloudflare\.com")
@@ -62,6 +65,15 @@ def novnc_root():
 def start_desktop():
     run_bg(["Xvfb", DISPLAY, "-screen", "0", "1280x800x24", "-ac"], "/tmp/xvfb.log")
     if not wait_path("/tmp/.X11-unix/X99"): fail("Xvfb did not come up")
+    # A window manager makes the desktop visibly non-black (taskbar, window
+    # frames) and lets the owner move/resize Chrome and the terminal.
+    flux = shutil.which("fluxbox")
+    if flux:
+        run_bg([flux], "/tmp/fluxbox.log", {"DISPLAY": DISPLAY})
+        time.sleep(2)
+        log("fluxbox started")
+    else:
+        log("WARNING: fluxbox not installed; desktop may look bare")
     run_bg(["x11vnc", "-display", DISPLAY, "-forever", "-shared", "-nopw",
             "-localhost", "-rfbport", "5900"], "/tmp/x11vnc.log")
     if not wait_port("127.0.0.1", 5900, 20): fail("x11vnc did not come up")
@@ -89,6 +101,71 @@ def start_desktop():
     if not url: fail("cloudflared tunnel did not produce a URL after 3 attempts")
     with open(URL_FILE, "w") as f: f.write(url + "/vnc.html\n")
     log("remote desktop is up; noVNC URL saved for private delivery")
+    return url
+
+def chrome_args(url):
+    proxy = os.environ.get("GWEB_PROXY", "").strip()
+    args = ["google-chrome", "--no-sandbox", "--disable-dev-shm-usage",
+            "--disable-gpu", "--remote-debugging-port=9222",
+            "--user-data-dir=/tmp/chrome-profile",
+            "--no-first-run", "--no-default-browser-check",
+            "--disable-features=Translate",
+            "--disable-blink-features=AutomationControlled",
+            "--window-size=1280,760", "--window-position=0,0"]
+    if proxy: args.append(f"--proxy-server={proxy}")
+    args.append(url)
+    return args
+
+def start_chrome(url="about:blank"):
+    run_bg(chrome_args(url), "/tmp/chrome.log", {"DISPLAY": DISPLAY})
+    end = time.time() + 40
+    while time.time() < end:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:9222/json/version",
+                                        timeout=3) as r:
+                if r.status == 200:
+                    log("Chrome up, CDP reachable")
+                    return True
+        except Exception:
+            time.sleep(1)
+    log("WARNING: Chrome CDP did not come up within 40s")
+    return False
+
+def open_in_chrome(url):
+    # Same profile: opens a new tab in the already-visible Chrome.
+    run_bg(chrome_args(url), "/tmp/chrome-open.log", {"DISPLAY": DISPLAY})
+    log("OAuth page opened in runner Chrome")
+
+def screenshot_ok():
+    """Take a desktop screenshot; return (ok, nonblack_ratio)."""
+    scrot = shutil.which("scrot")
+    if not scrot:
+        log("WARNING: scrot not installed; cannot verify desktop")
+        return False, 0.0
+    env = dict(os.environ, DISPLAY=DISPLAY)
+    try:
+        subprocess.run([scrot, "-o", SHOT_FILE], env=env, timeout=20,
+                       capture_output=True, check=True)
+    except Exception as e:
+        log(f"WARNING: screenshot failed: {type(e).__name__}")
+        return False, 0.0
+    # Downscale to PPM and measure how much of the frame is not near-black.
+    try:
+        out = subprocess.run(["convert", SHOT_FILE, "-resize", "64x40!",
+                              "ppm:-"], capture_output=True, timeout=20,
+                             check=True).stdout
+        parts = out.split(None, 4)  # P6, w, h, maxval, raster
+        raster = parts[4]
+        px = len(raster) // 3
+        if px == 0: return False, 0.0
+        nonblack = sum(1 for i in range(px)
+                       if raster[3*i] + raster[3*i+1] + raster[3*i+2] > 60)
+        ratio = nonblack / px
+        log(f"desktop screenshot: non-black ratio {ratio:.2f}")
+        return ratio > 0.25, ratio
+    except Exception as e:
+        log(f"WARNING: screenshot analysis failed: {type(e).__name__}")
+        return False, 0.0
 
 def publish_url_early():
     results_dir = os.environ.get("MINT_RESULTS_DIR", "hq-ai-results").strip()
@@ -100,6 +177,8 @@ def publish_url_early():
     try:
         os.makedirs(jobdir, exist_ok=True)
         shutil.copyfile(URL_FILE, os.path.join(jobdir, "novnc-url.txt"))
+        if os.path.isfile(SHOT_FILE):
+            shutil.copyfile(SHOT_FILE, os.path.join(jobdir, "desktop-shot.png"))
         for args in (["git", "config", "user.name", "github-actions[bot]"],
                      ["git", "config", "user.email",
                       "github-actions[bot]@users.noreply.github.com"],
@@ -126,44 +205,67 @@ def publish_url_early():
     except Exception as e:
         log(f"WARNING: early publish failed: {type(e).__name__}")
 
-def open_in_chrome(url):
-    env = {"DISPLAY": DISPLAY}
-    proxy = os.environ.get("GWEB_PROXY", "").strip()
-    args = ["google-chrome", "--no-first-run", "--no-default-browser-check",
-            "--disable-dev-shm-usage", "--user-data-dir=/tmp/chrome-profile"]
-    if proxy: args.append(f"--proxy-server={proxy}")
-    args.append(url)
-    run_bg(args, "/tmp/chrome.log", env)
-    log("OAuth page opened in runner Chrome")
-
 def main():
     if os.path.exists(TOKEN_SRC):
         os.remove(TOKEN_SRC)  # never seal a pre-existing token
     start_desktop()
-    publish_url_early()
-    # Start agy login attempts in a visible terminal on the desktop so the
-    # owner can also interact with prompts. Output goes to a file only.
+    # Chrome first, visibly, so the owner never lands on a black screen.
+    start_chrome("about:blank")
+    # Browser wrapper: anything agy opens goes into the visible Chrome.
+    with open("/tmp/browser-open.sh", "w") as f:
+        f.write("#!/bin/sh\n"
+                "export DISPLAY=" + DISPLAY + "\n"
+                "exec google-chrome --no-sandbox --disable-dev-shm-usage "
+                "--disable-gpu --user-data-dir=/tmp/chrome-profile \"$@\"\n")
+    os.chmod("/tmp/browser-open.sh", 0o755)
     agy = shutil.which("agy") or "/tmp/agy-bin/agy"
     attempts = [[agy, "auth", "login"], [agy, "login"], [agy]]
     proc = None
     for i, argv in enumerate(attempts):
         log(f"starting agy login attempt {i+1}")
-        proc = run_bg(argv, f"/tmp/agy-login-{i}.log",
-                      {"DISPLAY": DISPLAY, "BROWSER": "google-chrome"})
-        time.sleep(20)
+        # Visible terminal so the owner can answer prompts; output also
+        # tee'd to a file for OAuth-URL capture (never printed to log).
+        inner = " ".join(argv) + f" 2>&1 | tee /tmp/agy-login-{i}.log; " \
+                "echo; echo 'agy exited; window stays open'; sleep 3600"
+        if shutil.which("xterm"):
+            proc = run_bg(["xterm", "-geometry", "110x28+10+430",
+                           "-title", "Antigravity login", "-e",
+                           "bash", "-lc", inner],
+                          f"/tmp/xterm-{i}.log",
+                          {"DISPLAY": DISPLAY, "BROWSER": "/tmp/browser-open.sh"})
+        else:
+            proc = run_bg(argv, f"/tmp/agy-login-{i}.log",
+                          {"DISPLAY": DISPLAY, "BROWSER": "/tmp/browser-open.sh"})
+        # Watch for the OAuth URL / token for up to 45s.
+        m = None
+        end = time.time() + 45
+        while time.time() < end:
+            if os.path.isfile(TOKEN_SRC): break
+            try:
+                m = OAUTH_RE.search(open(f"/tmp/agy-login-{i}.log",
+                                         errors="replace").read())
+            except OSError:
+                m = None
+            if m: break
+            time.sleep(2)
         if os.path.isfile(TOKEN_SRC): break
-        # If it printed an OAuth URL, open it in Chrome ourselves.
-        try:
-            m = OAUTH_RE.search(open(f"/tmp/agy-login-{i}.log",
-                                     errors="replace").read())
-        except OSError:
-            m = None
         if m:
             open_in_chrome(m.group(0)); break
         if proc.poll() is None:
-            log("agy still running (browser may have opened); polling")
+            log("agy still running (terminal/browser on desktop); polling")
             break
         log(f"attempt {i+1} exited rc={proc.returncode}; trying next")
+    # Verify the desktop really shows something before handing out the link.
+    time.sleep(5)
+    ok, _ratio = screenshot_ok()
+    if not ok:
+        log("desktop looks black; relaunching Chrome and re-checking")
+        start_chrome("about:blank")
+        time.sleep(5)
+        ok, _ratio = screenshot_ok()
+    log("desktop verified visible" if ok else
+        "WARNING: desktop still looks black in screenshot")
+    publish_url_early()
     end = time.time() + POLL_SECS
     while time.time() < end:
         if os.path.isfile(TOKEN_SRC) and os.path.getsize(TOKEN_SRC) > 50:
