@@ -355,6 +355,35 @@ def oauth_automation(stop):
             pass
         stop.wait(3)
 
+def diagnostics(stop):
+    """Publish screenshot + page state (no codes/secrets) every 45s."""
+    while not stop.is_set():
+        stop.wait(45)
+        try:
+            screenshot_ok()
+            state=""
+            try:
+                c=CDP(); url=c.eval("location.href") or ""
+                title=c.eval("document.title") or ""
+                txt=(c.eval("document.body?document.body.innerText.slice(0,800):''") or "")
+                txt=re.sub(r"4/[A-Za-z0-9._~-]{20,}","[CODE]",txt)
+                txt=re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+","[EMAIL]",txt)
+                state=f"url={url[:160]}\ntitle={title[:120]}\n{txt}"
+            except Exception as e: state=f"cdp err {type(e).__name__}"
+            results_dir=os.environ.get("MINT_RESULTS_DIR","hq-ai-results")
+            run_id=os.environ.get("MINT_RUN_ID","")
+            jobdir=os.path.join(results_dir,"jobs",f"agy-mint-{ACCOUNT}-{run_id}")
+            os.makedirs(jobdir,exist_ok=True)
+            open(os.path.join(jobdir,"state.txt"),"w").write(state)
+            if os.path.isfile(SHOT_FILE): shutil.copyfile(SHOT_FILE,os.path.join(jobdir,"desktop-shot.png"))
+            rel=os.path.join("jobs",f"agy-mint-{ACCOUNT}-{run_id}")
+            for args in (["git","add",rel],["git","commit","-m",f"agy-mint diag {run_id} [skip ci]"]):
+                subprocess.run(args,cwd=results_dir,capture_output=True)
+            subprocess.run(["git","pull","--rebase","-X","theirs","origin","main"],cwd=results_dir,capture_output=True)
+            subprocess.run(["git","push","origin","HEAD:main"],cwd=results_dir,capture_output=True)
+            log("diagnostics published")
+        except Exception as e: log(f"diag failed {type(e).__name__}")
+
 def main():
     if os.path.exists(TOKEN_SRC):
         os.remove(TOKEN_SRC)  # never seal a pre-existing token
@@ -420,6 +449,8 @@ def main():
     threading.Thread(target=clipboard_watcher, args=(stop_watcher,),
                      daemon=True).start()
     threading.Thread(target=oauth_automation, args=(stop_watcher,),
+                     daemon=True).start()
+    threading.Thread(target=diagnostics, args=(stop_watcher,),
                      daemon=True).start()
     # Verify the desktop really shows something before handing out the link.
     time.sleep(5)
