@@ -36,6 +36,7 @@ Cookie values are never printed; they are masked in the log.
 import json
 import os
 import re
+import secrets as _secrets
 import shutil
 import socket
 import subprocess
@@ -144,26 +145,37 @@ def novnc_root():
 
 
 def _launch_cloudflared(logfile):
-    """Start cloudflared and wait up to 90s for its public URL.
-    Returns (proc, url) with url None on timeout. Never logs the URL."""
-    cf = "/tmp/cloudflared"
-    if not (os.path.isfile(cf) and os.access(cf, os.X_OK)):
-        fail("cloudflared binary missing at /tmp/cloudflared")
-    proc = run_bg([cf, "tunnel", "--url", "http://localhost:6080",
-                   "--no-autoupdate"], logfile)
-    url = None
-    end = time.time() + 90
+    """Reverse SSH tunnel to Oracle (cloudflared quick tunnels broke
+    2026-12-15: URL issued but no response from outside). Runner forwards
+    Oracle 127.0.0.1:16080 -> local noVNC 6080; Oracle nginx serves it at
+    http://159.54.180.96/mint-<random32hex>/ . Returns (proc, full_url).
+    Never logs the URL. The tunnel key is a dedicated restricted key
+    (port-forwarding only, permitlisten 127.0.0.1:16080)."""
+    key = os.environ.get("ORACLE_TUNNEL_KEY", "")
+    if not key:
+        fail("ORACLE_TUNNEL_KEY env missing")
+    keyfile = "/tmp/mint_tunnel_key"
+    fd = os.open(keyfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(key if key.endswith("\n") else key + "\n")
+    proc = run_bg(["ssh", "-i", keyfile,
+                   "-o", "StrictHostKeyChecking=accept-new",
+                   "-o", "ExitOnForwardFailure=yes",
+                   "-o", "ServerAliveInterval=30",
+                   "-o", "ServerAliveCountMax=4",
+                   "-N", "-R", "127.0.0.1:16080:127.0.0.1:6080",
+                   "ubuntu@159.54.180.96"], logfile)
+    rand = _secrets.token_hex(16)
+    full_url = (f"http://159.54.180.96/mint-{rand}/vnc.html"
+                f"?path=mint-{rand}/websockify&autoconnect=true&resize=scale")
+    end = time.time() + 60
     while time.time() < end:
-        try:
-            with open(logfile, "r", errors="replace") as f:
-                m = NOVNC_RE.search(f.read())
-            if m:
-                url = m.group(0)
-                break
-        except OSError:
-            pass
-        time.sleep(2)
-    return proc, url
+        if proc.poll() is not None:
+            return proc, None
+        if _tunnel_url_ok(full_url):
+            return proc, full_url
+        time.sleep(3)
+    return proc, None
 
 
 def start_desktop():
@@ -187,10 +199,9 @@ def start_desktop():
     if not wait_port("127.0.0.1", 6080, timeout=20):
         fail("websockify/noVNC did not come up")
     log("noVNC up on 127.0.0.1:6080")
-    CF_PROC, url = _launch_cloudflared(CF_LOG)
-    if not url:
-        fail("cloudflared tunnel did not produce a URL within 90s")
-    full_url = url + "/vnc.html"
+    CF_PROC, full_url = _launch_cloudflared(CF_LOG)
+    if not full_url:
+        fail("oracle reverse tunnel did not serve noVNC within 60s")
     with open(URL_FILE, "w") as f:
         f.write(full_url + "\n")
     # The URL itself is NEVER printed: this repo's run logs are public.
@@ -224,6 +235,9 @@ def publish_novnc_url_early():
     try:
         os.makedirs(jobdir, exist_ok=True)
         shutil.copyfile(URL_FILE, os.path.join(jobdir, "novnc-url.txt"))
+        if os.path.isfile("/tmp/mint-shot.png"):
+            shutil.copyfile("/tmp/mint-shot.png",
+                            os.path.join(jobdir, "desktop-shot.png"))
         subprocess.run(["git", "config", "user.name", "github-actions[bot]"],
                        cwd=results_dir, check=True, capture_output=True)
         subprocess.run(["git", "config", "user.email",
@@ -310,11 +324,10 @@ def restart_tunnel():
         open(logfile, "w").close()
     except OSError:
         pass
-    CF_PROC, url = _launch_cloudflared(logfile)
-    if not url:
-        log("TUNNEL WATCH: restarted cloudflared produced no URL")
+    CF_PROC, full_url = _launch_cloudflared(logfile)
+    if not full_url:
+        log("TUNNEL WATCH: restarted oracle tunnel did not serve noVNC")
         return None
-    full_url = url + "/vnc.html"
     with open(URL_FILE, "w") as f:
         f.write(full_url + "\n")
     if publish_novnc_url_early():
@@ -538,6 +551,12 @@ def main():
             except Exception as e:
                 log(f"warm-up navigation failed (non-fatal): "
                     f"{type(e).__name__}; continuing on the current page")
+            try:
+                page.screenshot(path="/tmp/mint-shot.png")
+                publish_novnc_url_early()
+                log("desktop screenshot published to private results repo")
+            except Exception as e:
+                log(f"screenshot publish failed (non-fatal): {type(e).__name__}")
             log("WAITING FOR LOGIN: open the noVNC URL Muse hands you in chat, "
                 "sign in to Gemini with this account, then leave the tab open. "
                 "Do not close the browser window. If Google shows a challenge, "
