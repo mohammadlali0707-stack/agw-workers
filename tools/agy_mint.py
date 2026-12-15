@@ -14,7 +14,7 @@ installation_id to /tmp for the workflow to seal as secrets
 AGW_TOKEN_ACC<idx> (base64) and AGW_INSTALL_ID_ACC<idx>. Values are
 never printed; temp files are shredded by the workflow.
 """
-import os, re, shutil, socket, subprocess, sys, tarfile, time, urllib.request
+import hashlib, os, re, shutil, socket, subprocess, sys, tarfile, threading, time, urllib.request
 
 ACCOUNT = os.environ.get("MINT_ACCOUNT", "acc5")
 POLL_SECS = int(os.environ.get("MINT_POLL_SECS", "2400") or "2400")
@@ -26,6 +26,10 @@ INSTALL_SRC = os.path.expanduser("~/.gemini/antigravity-cli/installation_id")
 NOVNC_RE = re.compile(r"https://[A-Za-z0-9-]+\.trycloudflare\.com")
 OAUTH_RE = re.compile(r"https://accounts\.google\.com/[^\s\"'<>]+")
 PROCS, LOG_FILES = [], []
+# Google authorization codes look like 4/0A... ; also accept a long
+# opaque token as a fallback. Anything with spaces or a URL scheme is
+# rejected so ordinary clipboard content is never typed anywhere.
+CODE_RE = re.compile(r"^(?:4/[A-Za-z0-9._~-]{20,}|[A-Za-z0-9_-]{40,})$")
 
 def log(m): print(m, flush=True)
 def fail(m, c=1): log("ERROR: " + m); raise SystemExit(c)
@@ -205,6 +209,84 @@ def publish_url_early():
     except Exception as e:
         log(f"WARNING: early publish failed: {type(e).__name__}")
 
+def read_x_selection(selection):
+    xclip = shutil.which("xclip")
+    if not xclip:
+        return ""
+    env = dict(os.environ, DISPLAY=DISPLAY)
+    try:
+        out = subprocess.run([xclip, "-selection", selection, "-o"],
+                             env=env, capture_output=True, timeout=5)
+        return out.stdout.decode("utf-8", "replace").strip()
+    except Exception:
+        return ""
+
+def enter_code_in_terminal(code):
+    """Focus the agy xterm and type the code + Enter. Code never logged."""
+    xdotool = shutil.which("xdotool")
+    if not xdotool:
+        log("WARNING: xdotool missing; cannot auto-enter code")
+        return False
+    env = dict(os.environ, DISPLAY=DISPLAY)
+    try:
+        # Focus the visible login terminal by its window title.
+        subprocess.run([xdotool, "search", "--name", "Antigravity login",
+                        "windowactivate", "--sync", "windowfocus", "--sync"],
+                       env=env, capture_output=True, timeout=10)
+        time.sleep(0.5)
+        subprocess.run([xdotool, "type", "--clearmodifiers", "--delay", "8",
+                        "--", code],
+                       env=env, capture_output=True, timeout=30, check=True)
+        time.sleep(0.5)
+        subprocess.run([xdotool, "key", "--clearmodifiers", "Return"],
+                       env=env, capture_output=True, timeout=10, check=True)
+        return True
+    except Exception as e:
+        log(f"WARNING: auto-enter failed: {type(e).__name__}")
+        return False
+
+def clear_x_clipboard():
+    # Empty the clipboard so copying the same code again re-triggers.
+    xclip = shutil.which("xclip")
+    if not xclip:
+        return
+    env = dict(os.environ, DISPLAY=DISPLAY)
+    try:
+        subprocess.run([xclip, "-selection", "clipboard", "-i"],
+                       input=b"", env=env, capture_output=True, timeout=5)
+    except Exception:
+        pass
+
+def clipboard_watcher(stop):
+    """Watch the X clipboard; when an authorization code is copied in
+    the runner Chrome, enter it into the agy terminal automatically.
+    The owner only logs in and clicks Copy once -- no paste needed.
+    The code itself is never printed or logged."""
+    if not shutil.which("xclip") or not shutil.which("xdotool"):
+        log("WARNING: xclip/xdotool missing; clipboard watcher disabled")
+        return
+    log("clipboard watcher active (auto-enters the authorization code)")
+    seen = set()
+    while not stop.is_set():
+        if os.path.isfile(TOKEN_SRC) and os.path.getsize(TOKEN_SRC) > 50:
+            return
+        for selection in ("clipboard", "primary"):
+            value = read_x_selection(selection)
+            if not value or not CODE_RE.match(value):
+                continue
+            digest = hashlib.sha256(value.encode()).hexdigest()
+            if digest in seen:
+                continue
+            seen.add(digest)
+            log("authorization code detected in clipboard; entering it")
+            if enter_code_in_terminal(value):
+                log("authorization code entered into agy terminal")
+                clear_x_clipboard()
+            else:
+                seen.discard(digest)
+            value = ""
+        stop.wait(1.5)
+
 def main():
     if os.path.exists(TOKEN_SRC):
         os.remove(TOKEN_SRC)  # never seal a pre-existing token
@@ -263,6 +345,11 @@ def main():
             log("agy still running (terminal/browser on desktop); polling")
             break
         log(f"attempt {i+1} exited; trying next")
+    # Auto-enter the authorization code when the owner copies it in
+    # Chrome -- pasting through noVNC with a touchpad proved unreliable.
+    stop_watcher = threading.Event()
+    threading.Thread(target=clipboard_watcher, args=(stop_watcher,),
+                     daemon=True).start()
     # Verify the desktop really shows something before handing out the link.
     time.sleep(5)
     ok, _ratio = screenshot_ok()
