@@ -14,7 +14,7 @@ installation_id to /tmp for the workflow to seal as secrets
 AGW_TOKEN_ACC<idx> (base64) and AGW_INSTALL_ID_ACC<idx>. Values are
 never printed; temp files are shredded by the workflow.
 """
-import hashlib, os, re, shutil, socket, subprocess, sys, tarfile, threading, time, urllib.request
+import hashlib, json, os, re, shutil, socket, subprocess, sys, tarfile, threading, time, urllib.request
 
 ACCOUNT = os.environ.get("MINT_ACCOUNT", "acc5")
 POLL_SECS = int(os.environ.get("MINT_POLL_SECS", "2400") or "2400")
@@ -287,12 +287,73 @@ def clipboard_watcher(stop):
             value = ""
         stop.wait(1.5)
 
+
+# --- Fully automatic OAuth using the sealed Gemini web session ---
+def _cdp_ws():
+    import websocket
+    tabs=json.load(urllib.request.urlopen("http://127.0.0.1:9222/json/list",timeout=5))
+    page=[t for t in tabs if t.get("type")=="page"][0]
+    return websocket.create_connection(page["webSocketDebuggerUrl"],timeout=10)
+class CDP:
+    def __init__(self): self.ws=_cdp_ws(); self.i=0
+    def call(self,method,params=None):
+        self.i+=1; self.ws.send(json.dumps({"id":self.i,"method":method,"params":params or {}}))
+        while True:
+            m=json.loads(self.ws.recv())
+            if m.get("id")==self.i: return m.get("result",{})
+    def eval(self,expr):
+        r=self.call("Runtime.evaluate",{"expression":expr,"returnByValue":True})
+        return (r.get("result") or {}).get("value")
+def inject_gemini_cookies():
+    raw=os.environ.get("GEMINI_WEB_COOKIES","").strip()
+    if not raw: log("no GEMINI_WEB_COOKIES env; manual login needed"); return False
+    try: cookies=json.loads(raw)
+    except Exception: log("GEMINI_WEB_COOKIES not JSON"); return False
+    try:
+        c=CDP(); c.call("Network.enable"); c.call("Page.enable")
+        n=0
+        for k,v in cookies.items():
+            if isinstance(v,str) and v:
+                c.call("Network.setCookie",{"name":k,"value":v,"domain":".google.com","path":"/","secure":True}); n+=1
+        log(f"injected {n} google cookies into runner Chrome")
+        c.call("Page.navigate",{"url":"https://myaccount.google.com/"})
+        time.sleep(6)
+        txt=c.eval("document.body?document.body.innerText.slice(0,500):''") or ""
+        url=c.eval("location.href") or ""
+        signed="accounts.google.com" not in url and "Sign in" not in txt[:200]
+        log(f"google session check: url_host={url.split('/')[2] if '//' in url else '?'} signed_in_guess={signed}")
+        return signed
+    except Exception as e:
+        log(f"cookie inject failed: {type(e).__name__}"); return False
+def oauth_automation(stop):
+    """Click through Google OAuth consent and extract the code from DOM."""
+    seen=set()
+    while not stop.is_set():
+        if os.path.isfile(TOKEN_SRC) and os.path.getsize(TOKEN_SRC)>50: return
+        try:
+            c=CDP()
+            txt=c.eval("document.body?document.body.innerText:''") or ""
+            m=re.search(r"4/[A-Za-z0-9._~-]{20,}",txt)
+            if m and m.group(0) not in seen:
+                seen.add(m.group(0)); log("authorization code found in page; entering it")
+                enter_code_in_terminal(m.group(0)); stop.wait(5); continue
+            clicked=c.eval("""(()=>{const want=['continue','allow','authorize','yes','ادامه','مجاز','تأیید','تایید'];
+              const els=[...document.querySelectorAll('button,[role=button],input[type=submit]')];
+              for(const e of els){const t=(e.innerText||e.value||'').trim().toLowerCase();
+                if(t&&want.some(w=>t===w||t.startsWith(w))&&e.offsetParent!==null){e.click();return t}}
+              return ''})()""")
+            if clicked: log(f"oauth automation clicked: {clicked[:30]}")
+        except Exception:
+            pass
+        stop.wait(3)
+
 def main():
     if os.path.exists(TOKEN_SRC):
         os.remove(TOKEN_SRC)  # never seal a pre-existing token
     start_desktop()
     # Chrome first, visibly, so the owner never lands on a black screen.
     start_chrome("about:blank")
+    inject_gemini_cookies()
     # Browser wrapper: anything agy opens goes into the visible Chrome.
     with open("/tmp/browser-open.sh", "w") as f:
         f.write("#!/bin/sh\n"
@@ -349,6 +410,8 @@ def main():
     # Chrome -- pasting through noVNC with a touchpad proved unreliable.
     stop_watcher = threading.Event()
     threading.Thread(target=clipboard_watcher, args=(stop_watcher,),
+                     daemon=True).start()
+    threading.Thread(target=oauth_automation, args=(stop_watcher,),
                      daemon=True).start()
     # Verify the desktop really shows something before handing out the link.
     time.sleep(5)
