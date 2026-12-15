@@ -219,13 +219,20 @@ def main():
                 "--disable-gpu --user-data-dir=/tmp/chrome-profile \"$@\"\n")
     os.chmod("/tmp/browser-open.sh", 0o755)
     agy = shutil.which("agy") or "/tmp/agy-bin/agy"
-    attempts = [[agy, "auth", "login"], [agy, "login"], [agy]]
+    # agy has no auth/login subcommand (verified on desktop 2026-12-15:
+    # 'unexpected argument "auth"'); first interactive run prompts sign-in.
+    attempts = [[agy], [agy, "-i"]]
     proc = None
     for i, argv in enumerate(attempts):
         log(f"starting agy login attempt {i+1}")
         # Visible terminal so the owner can answer prompts; output also
         # tee'd to a file for OAuth-URL capture (never printed to log).
-        inner = " ".join(argv) + f" 2>&1 | tee /tmp/agy-login-{i}.log; " \
+        # Exit code goes to a marker file: the xterm sleep would otherwise
+        # mask agy having exited.
+        # script(1) gives agy a real PTY (its TUI needs one) while still
+        # capturing output for OAuth-URL detection.
+        inner = f"script -q -e -c '{' '.join(argv)}' /tmp/agy-login-{i}.log; " \
+                f"echo $? > /tmp/agy-exit-{i}.txt; " \
                 "echo; echo 'agy exited; window stays open'; sleep 3600"
         if shutil.which("xterm"):
             proc = run_bg(["xterm", "-geometry", "110x28+10+430",
@@ -247,14 +254,15 @@ def main():
             except OSError:
                 m = None
             if m: break
+            if os.path.isfile(f"/tmp/agy-exit-{i}.txt"): break
             time.sleep(2)
         if os.path.isfile(TOKEN_SRC): break
         if m:
             open_in_chrome(m.group(0)); break
-        if proc.poll() is None:
+        if not os.path.isfile(f"/tmp/agy-exit-{i}.txt") and proc.poll() is None:
             log("agy still running (terminal/browser on desktop); polling")
             break
-        log(f"attempt {i+1} exited rc={proc.returncode}; trying next")
+        log(f"attempt {i+1} exited; trying next")
     # Verify the desktop really shows something before handing out the link.
     time.sleep(5)
     ok, _ratio = screenshot_ok()
