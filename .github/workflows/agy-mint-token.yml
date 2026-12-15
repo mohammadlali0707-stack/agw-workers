@@ -53,7 +53,7 @@ jobs:
       - name: Install desktop, VNC and browser
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb x11vnc novnc websockify xterm fluxbox scrot imagemagick
+          sudo apt-get install -y -qq xvfb x11vnc novnc websockify xterm fluxbox scrot imagemagick xclip xdotool
           curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/chrome.deb
           sudo apt-get install -y -qq /tmp/chrome.deb
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
