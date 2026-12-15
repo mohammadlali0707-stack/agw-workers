@@ -332,6 +332,12 @@ def oauth_automation(stop):
         if os.path.isfile(TOKEN_SRC) and os.path.getsize(TOKEN_SRC)>50: return
         try:
             c=CDP()
+            url=c.eval("location.href") or ""
+            if "accounts.google.com" not in url:
+                # agy TUI menu needs Enter to choose Google OAuth
+                env=dict(os.environ,DISPLAY=DISPLAY); xd=shutil.which("xdotool")
+                if xd:
+                    subprocess.run([xd,"search","--name","Antigravity login","windowactivate","--sync","key","Return"],env=env,capture_output=True,timeout=10)
             txt=c.eval("document.body?document.body.innerText:''") or ""
             m=re.search(r"4/[A-Za-z0-9._~-]{20,}",txt)
             if m and m.group(0) not in seen:
@@ -339,9 +345,11 @@ def oauth_automation(stop):
                 enter_code_in_terminal(m.group(0)); stop.wait(5); continue
             clicked=c.eval("""(()=>{const want=['continue','allow','authorize','yes','ادامه','مجاز','تأیید','تایید'];
               const els=[...document.querySelectorAll('button,[role=button],input[type=submit]')];
-              for(const e of els){const t=(e.innerText||e.value||'').trim().toLowerCase();
-                if(t&&want.some(w=>t===w||t.startsWith(w))&&e.offsetParent!==null){e.click();return t}}
-              return ''})()""")
+              let clicked='';for(const e of els){const t=(e.innerText||e.value||'').trim().toLowerCase();
+                if(t&&want.some(w=>t===w||t.startsWith(w))&&e.offsetParent!==null){e.click();clicked=t;break}}
+              if(!clicked){const rows=[...document.querySelectorAll('[data-email],[data-identifier],li,div[role=link]')];
+                for(const e of rows){const t=(e.innerText||'');if(t.includes('@')&&e.offsetParent!==null){e.click();return 'account-row'}}}
+              return clicked})()""")
             if clicked: log(f"oauth automation clicked: {clicked[:30]}")
         except Exception:
             pass
