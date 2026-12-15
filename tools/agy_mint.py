@@ -70,17 +70,23 @@ def start_desktop():
           ["--web", root, "6080", "localhost:5900"]
     run_bg(cmd, "/tmp/websockify.log")
     if not wait_port("127.0.0.1", 6080, 20): fail("websockify did not come up")
-    proc = run_bg(["/tmp/cloudflared", "tunnel", "--url",
-                   "http://localhost:6080", "--no-autoupdate"],
-                  "/tmp/cloudflared.log")
-    url, end = None, time.time() + 90
-    while time.time() < end:
-        try:
-            m = NOVNC_RE.search(open("/tmp/cloudflared.log", errors="replace").read())
-            if m: url = m.group(0); break
-        except OSError: pass
-        time.sleep(2)
-    if not url: fail("cloudflared tunnel did not produce a URL within 90s")
+    url = None
+    for attempt in range(3):
+        logfile = f"/tmp/cloudflared-{attempt}.log"
+        proc = run_bg(["/tmp/cloudflared", "tunnel", "--url",
+                       "http://localhost:6080", "--no-autoupdate"], logfile)
+        end = time.time() + 90
+        while time.time() < end:
+            try:
+                m = NOVNC_RE.search(open(logfile, errors="replace").read())
+                if m: url = m.group(0); break
+            except OSError: pass
+            time.sleep(2)
+        if url: break
+        log(f"cloudflared attempt {attempt+1} produced no URL; retrying")
+        try: proc.terminate()
+        except Exception: pass
+    if not url: fail("cloudflared tunnel did not produce a URL after 3 attempts")
     with open(URL_FILE, "w") as f: f.write(url + "/vnc.html\n")
     log("remote desktop is up; noVNC URL saved for private delivery")
 
