@@ -66,8 +66,6 @@ jobs:
           sudo apt-get install -y -qq xvfb x11vnc novnc websockify
           curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/chrome.deb
           sudo apt-get install -y -qq /tmp/chrome.deb
-          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
-          chmod +x /tmp/cloudflared
           python -m pip install --upgrade pip
           pip install playwright
           python -m playwright install --with-deps chromium
@@ -104,6 +102,7 @@ jobs:
           MINT_POLL_SECS: '2400'
           MINT_RESULTS_DIR: hq-ai-results
           MINT_RUN_ID: ${{ github.run_id }}
+          ORACLE_TUNNEL_KEY: ${{ secrets.ORACLE_TUNNEL_KEY }}
         run: python3 tools/gemini_mint.py
 
       - name: Seal fresh session into secret
