@@ -62,7 +62,7 @@ jobs:
 
       - name: Install AGY CLI from HF Dataset
         env:
-          HF_TOKEN: ${{ secrets.AGW_HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           curl -L -H "Authorization: Bearer $HF_TOKEN" \
             "https://huggingface.co/datasets/stranger777777/agw-cli-bin/resolve/main/cli_linux_x64.tar.gz" \
